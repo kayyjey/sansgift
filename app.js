@@ -6,6 +6,11 @@
 
   const DEFAULT_CONFIG = {
     guestPasscode: "test",
+    gateEyebrow: "ARCHIVE // 2026",
+    gateTitle: "Private Session",
+    gateSubtitle: "Enter your passcode to continue.",
+    gatePlaceholder: "Passcode",
+    gateButtonText: "Enter",
     recipientName: "Birthday VIP",
     senderName: "Your Bestie",
     durationLabel: "3 Months",
@@ -47,17 +52,27 @@
   };
 
   const gateForm = document.getElementById("gate-form");
+  const gateEyebrow = document.getElementById("gate-eyebrow");
+  const gateTitle = document.getElementById("gate-title");
+  const gateSubtitle = document.getElementById("gate-subtitle");
+  const gatePasscodeLive = document.getElementById("gate-passcode-live");
   const passcodeInput = document.getElementById("passcode-input");
+  const gatePlaceholderEditor = document.getElementById("gate-placeholder-editor");
+  const gatePlaceholderInput = document.getElementById("gate-placeholder-input");
+  const gateSubmitBtn = document.getElementById("gate-submit-btn");
+  const gateBtnEditor = document.getElementById("gate-btn-editor");
+  const gateBtnInput = document.getElementById("gate-btn-input");
   const togglePassVisBtn = document.getElementById("toggle-pass-vis");
   const gateError = document.getElementById("gate-error");
 
-  const consoleScreen = document.getElementById("console-screen");
-  const adminBar = document.getElementById("admin-bar");
+  const adminBarWrap = document.getElementById("admin-bar-wrap");
+  const adminNavBtns = document.querySelectorAll(".admin-nav-btn");
   const adminStatus = document.getElementById("admin-status");
   const toggleSettingsBtn = document.getElementById("toggle-settings-btn");
   const adminSettingsDrawer = document.getElementById("admin-settings-drawer");
   const togglePreviewBtn = document.getElementById("toggle-preview-btn");
   const copyShareLinkBtn = document.getElementById("copy-share-link-btn");
+  const adminLockBtn = document.getElementById("admin-lock-btn");
   const resetDefaultsBtn = document.getElementById("reset-defaults-btn");
   const drawerError = document.getElementById("drawer-error");
 
@@ -330,6 +345,18 @@
     Object.values(screens).forEach((el) => el.classList.remove("active"));
     screens[name].classList.add("active");
     window.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(resizeAllInlineFields);
+  }
+
+  function applyGateText() {
+    gateEyebrow.value = config.gateEyebrow;
+    gateTitle.value = config.gateTitle;
+    gateSubtitle.value = config.gateSubtitle;
+    passcodeInput.placeholder = config.gatePlaceholder || "Passcode";
+    gatePlaceholderInput.value = config.gatePlaceholder || "Passcode";
+    gateSubmitBtn.textContent = config.gateButtonText || "Enter";
+    gateBtnInput.value = config.gateButtonText || "Enter";
+    requestAnimationFrame(resizeAllInlineFields);
   }
 
   // ==================== GATE / AUTH ====================
@@ -340,6 +367,7 @@
 
   gateForm.addEventListener("submit", (e) => {
     e.preventDefault();
+    if (isAdmin && editMode) return;
     const entered = passcodeInput.value.trim();
     gateError.textContent = "";
 
@@ -355,7 +383,12 @@
       passcodeInput.blur();
       playBootSound();
       passcodeInput.value = "";
-      openConsole({ admin: false });
+      if (isAdmin) {
+        // If previewing login page as admin, keep admin bar and open screens
+        switchAdminTarget("lounge");
+      } else {
+        openConsole({ admin: false });
+      }
       return;
     }
 
@@ -375,7 +408,15 @@
   }
 
   function resizeAllInlineFields() {
-    [trackTitle, chapterBody, vaultSubtitle, ticketCodeValue].forEach(autoResize);
+    [
+      gateEyebrow,
+      gateTitle,
+      gateSubtitle,
+      trackTitle,
+      chapterBody,
+      vaultSubtitle,
+      ticketCodeValue
+    ].forEach(autoResize);
   }
   window.addEventListener("resize", resizeAllInlineFields);
 
@@ -389,13 +430,48 @@
     ticketPersonalNote.textContent = `Happy Birthday, ${config.recipientName}. Your Spotify Premium pass is ready.`;
   }
 
+  function updateAdminNavActive(target) {
+    adminNavBtns.forEach((btn) => {
+      btn.classList.toggle("is-on", btn.dataset.target === target);
+    });
+  }
+
+  function switchAdminTarget(target) {
+    updateAdminNavActive(target);
+    if (target === "gate") {
+      applyGateText();
+      showScreen("gate");
+    } else if (target === "lounge") {
+      showScreen("console");
+      switchConsoleView("lounge");
+    } else if (target === "vault") {
+      showScreen("console");
+      switchConsoleView("vault");
+    }
+  }
+
   function syncEditModeUI() {
     const canEdit = isAdmin && editMode;
-    consoleScreen.classList.toggle("is-editing", canEdit);
-    adminBar.classList.toggle("hidden", !isAdmin);
+    document.body.classList.toggle("has-admin-bar", isAdmin);
+    document.body.classList.toggle("is-editing", canEdit);
+    adminBarWrap.classList.toggle("hidden", !isAdmin);
     adminScreenControls.classList.toggle("hidden", !canEdit);
 
-    [trackTitle, chapterBody, vaultSubtitle, ticketCodeValue].forEach((field) => {
+    // Toggle between live login controls & inline placeholder/button editors
+    gatePasscodeLive.classList.toggle("hidden", canEdit);
+    gateSubmitBtn.classList.toggle("hidden", canEdit);
+    gatePlaceholderEditor.classList.toggle("hidden", !canEdit);
+    gateBtnEditor.classList.toggle("hidden", !canEdit);
+
+    [
+      gateEyebrow,
+      gateTitle,
+      gateSubtitle,
+      trackTitle,
+      chapterBody,
+      vaultSubtitle,
+      ticketCodeValue
+    ].forEach((field) => {
       field.readOnly = !canEdit;
       field.tabIndex = canEdit ? 0 : -1;
     });
@@ -425,20 +501,35 @@
     vaultSubtitle.value = config.vaultNote;
     ticketCodeValue.value = config.spotifyCode;
 
+    applyGateText();
     syncMetaLabels();
     resetVaultView();
     switchConsoleView("lounge");
     selectChapter(0, false);
+    updateAdminNavActive("lounge");
     syncEditModeUI();
     showScreen("console");
 
     requestAnimationFrame(resizeAllInlineFields);
   }
 
+  function lockToGate() {
+    playClickSound();
+    isAdmin = false;
+    editMode = false;
+    gateError.textContent = "";
+    passcodeInput.value = "";
+    applyGateText();
+    syncEditModeUI();
+    showScreen("gate");
+    setTimeout(() => passcodeInput.focus(), 80);
+  }
+
   function switchConsoleView(viewName) {
     Object.entries(views).forEach(([key, el]) => {
       el.classList.toggle("active", key === viewName);
     });
+    if (isAdmin) updateAdminNavActive(viewName);
     requestAnimationFrame(resizeAllInlineFields);
   }
 
@@ -469,6 +560,41 @@
   }
 
   // ==================== DIRECT INLINE EDITING HANDLERS ====================
+  gateEyebrow.addEventListener("input", () => {
+    if (!isAdmin || !editMode) return;
+    config.gateEyebrow = gateEyebrow.value;
+    autoResize(gateEyebrow);
+    persistConfig("Saved login label.");
+  });
+
+  gateTitle.addEventListener("input", () => {
+    if (!isAdmin || !editMode) return;
+    config.gateTitle = gateTitle.value;
+    autoResize(gateTitle);
+    persistConfig("Saved login title.");
+  });
+
+  gateSubtitle.addEventListener("input", () => {
+    if (!isAdmin || !editMode) return;
+    config.gateSubtitle = gateSubtitle.value;
+    autoResize(gateSubtitle);
+    persistConfig("Saved login subtitle.");
+  });
+
+  gatePlaceholderInput.addEventListener("input", () => {
+    if (!isAdmin || !editMode) return;
+    config.gatePlaceholder = gatePlaceholderInput.value || "Passcode";
+    passcodeInput.placeholder = config.gatePlaceholder;
+    persistConfig("Saved input placeholder.");
+  });
+
+  gateBtnInput.addEventListener("input", () => {
+    if (!isAdmin || !editMode) return;
+    config.gateButtonText = gateBtnInput.value || "Enter";
+    gateSubmitBtn.textContent = config.gateButtonText;
+    persistConfig("Saved button text.");
+  });
+
   trackTitle.addEventListener("input", () => {
     if (!isAdmin || !editMode) return;
     config.tracks[activeIndex].title = trackTitle.value;
@@ -522,6 +648,15 @@
   });
 
   // Admin Bar Controls
+  adminNavBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      playClickSound();
+      switchAdminTarget(btn.dataset.target);
+    });
+  });
+
+  adminLockBtn.addEventListener("click", lockToGate);
+
   toggleSettingsBtn.addEventListener("click", () => {
     playClickSound();
     adminSettingsDrawer.classList.toggle("hidden");
@@ -610,13 +745,7 @@
     switchConsoleView("lounge");
   });
 
-  document.getElementById("lock-console-btn").addEventListener("click", () => {
-    playClickSound();
-    isAdmin = false;
-    editMode = false;
-    showScreen("gate");
-    setTimeout(() => passcodeInput.focus(), 80);
-  });
+  document.getElementById("lock-console-btn").addEventListener("click", lockToGate);
 
   // Keyboard navigation (skipped while typing in an input/textarea)
   document.addEventListener("keydown", (e) => {
@@ -746,5 +875,7 @@
     }
   }
 
+  applyGateText();
+  syncEditModeUI();
   passcodeInput.focus();
 })();
