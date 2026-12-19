@@ -3,8 +3,10 @@
 
   const ADMIN_PASSCODE = "2026admin";
   const STORAGE_KEY = "birthday_console_config_v4";
+  const GH_STORAGE_KEY = "birthday_gh_publish_v1";
 
   const DEFAULT_CONFIG = {
+    updatedAt: 0,
     guestPasscode: "test",
     gateEyebrow: "ARCHIVE // 2026",
     gateTitle: "Private Session",
@@ -72,6 +74,8 @@
   const adminSettingsDrawer = document.getElementById("admin-settings-drawer");
   const togglePreviewBtn = document.getElementById("toggle-preview-btn");
   const copyShareLinkBtn = document.getElementById("copy-share-link-btn");
+  const downloadConfigBtn = document.getElementById("download-config-btn");
+  const publishGithubBtn = document.getElementById("publish-github-btn");
   const adminLockBtn = document.getElementById("admin-lock-btn");
   const resetDefaultsBtn = document.getElementById("reset-defaults-btn");
   const drawerError = document.getElementById("drawer-error");
@@ -80,6 +84,9 @@
   const cfgRecipient = document.getElementById("cfg-recipient");
   const cfgSender = document.getElementById("cfg-sender");
   const cfgDuration = document.getElementById("cfg-duration");
+  const ghRepoInput = document.getElementById("gh-repo");
+  const ghBranchInput = document.getElementById("gh-branch");
+  const ghTokenInput = document.getElementById("gh-token");
 
   const tvRecipientBadge = document.getElementById("tv-recipient-badge");
   const senderTag = document.getElementById("sender-tag");
@@ -176,11 +183,70 @@
     return cloneDefaults();
   }
 
-  function persistConfig(statusMsg = "Saved.") {
+  function persistConfig(statusMsg = "Saved locally.") {
+    config.updatedAt = Date.now();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
     if (isAdmin && adminStatus) {
       adminStatus.textContent = statusMsg;
     }
+  }
+
+  async function syncRemoteConfigJson() {
+    if (window.location.hash.startsWith("#cfg=")) return;
+    if (window.location.protocol === "file:") return;
+    try {
+      const res = await fetch(`config.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) return;
+      const remote = mergeWithDefaults(await res.json());
+      const localUpdated = Number(config.updatedAt || 0);
+      const remoteUpdated = Number(remote.updatedAt || 0);
+      if (remoteUpdated > localUpdated) {
+        config = remote;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+        applyGateText();
+      }
+    } catch {
+      // Offline or no config.json yet
+    }
+  }
+
+  const configReadyPromise = syncRemoteConfigJson();
+
+  function inferGithubRepoFromHost() {
+    const host = window.location.hostname || "";
+    if (!host.endsWith(".github.io")) return "";
+    const owner = host.replace(".github.io", "");
+    const parts = (window.location.pathname || "/").split("/").filter(Boolean);
+    const repo = parts[0] || `${owner}.github.io`;
+    return `${owner}/${repo}`;
+  }
+
+  function loadGithubCreds() {
+    try {
+      const raw = localStorage.getItem(GH_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          repo: parsed.repo || inferGithubRepoFromHost(),
+          branch: parsed.branch || "main",
+          token: parsed.token || ""
+        };
+      }
+    } catch {
+      // Ignore
+    }
+    return { repo: inferGithubRepoFromHost(), branch: "main", token: "" };
+  }
+
+  function saveGithubCreds() {
+    localStorage.setItem(
+      GH_STORAGE_KEY,
+      JSON.stringify({
+        repo: ghRepoInput.value.trim(),
+        branch: ghBranchInput.value.trim() || "main",
+        token: ghTokenInput.value.trim()
+      })
+    );
   }
 
   // ==================== STUDIO ANALOG AUDIO ENGINE ====================
@@ -365,9 +431,10 @@
     passcodeInput.focus();
   });
 
-  gateForm.addEventListener("submit", (e) => {
+  gateForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (isAdmin && editMode) return;
+    await configReadyPromise;
     const entered = passcodeInput.value.trim();
     gateError.textContent = "";
 
@@ -497,6 +564,11 @@
     cfgRecipient.value = config.recipientName;
     cfgSender.value = config.senderName;
     cfgDuration.value = config.durationLabel;
+
+    const gh = loadGithubCreds();
+    ghRepoInput.value = gh.repo;
+    ghBranchInput.value = gh.branch;
+    ghTokenInput.value = gh.token;
 
     vaultSubtitle.value = config.vaultNote;
     ticketCodeValue.value = config.spotifyCode;
@@ -699,6 +771,108 @@
     config.durationLabel = cfgDuration.value.trim() || "Premium";
     syncMetaLabels();
     persistConfig("Saved duration.");
+  });
+
+  [ghRepoInput, ghBranchInput, ghTokenInput].forEach((el) => {
+    el.addEventListener("input", () => {
+      drawerError.textContent = "";
+      saveGithubCreds();
+    });
+  });
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = "";
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return btoa(binary);
+  }
+
+  downloadConfigBtn.addEventListener("click", () => {
+    playClickSound();
+    config.updatedAt = Date.now();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    const json = JSON.stringify(config, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "config.json";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    adminStatus.textContent = "Downloaded config.json — upload it to GitHub to apply globally.";
+  });
+
+  publishGithubBtn.addEventListener("click", async () => {
+    saveGithubCreds();
+    const repo = ghRepoInput.value.trim();
+    const branch = ghBranchInput.value.trim() || "main";
+    const token = ghTokenInput.value.trim();
+
+    if (!repo || !token) {
+      adminSettingsDrawer.classList.remove("hidden");
+      drawerError.textContent = "Enter your GitHub repo & token to publish, or use Export JSON.";
+      if (!repo) ghRepoInput.focus();
+      else ghTokenInput.focus();
+      return;
+    }
+
+    playClickSound();
+    publishGithubBtn.disabled = true;
+    adminStatus.textContent = "Publishing config.json to GitHub...";
+    drawerError.textContent = "";
+
+    try {
+      config.updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      const contentB64 = utf8ToBase64(JSON.stringify(config, null, 2) + "\n");
+      const apiUrl = `https://api.github.com/repos/${repo}/contents/config.json`;
+
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json"
+      };
+
+      let sha = null;
+      const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
+      if (getRes.ok) {
+        const existing = await getRes.json();
+        sha = existing.sha;
+      } else if (getRes.status !== 404) {
+        const errData = await getRes.json().catch(() => ({}));
+        throw new Error(errData.message || `GitHub error (${getRes.status})`);
+      }
+
+      const body = {
+        message: "Update birthday session config",
+        content: contentB64,
+        branch
+      };
+      if (sha) body.sha = sha;
+
+      const putRes = await fetch(apiUrl, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(body)
+      });
+
+      if (!putRes.ok) {
+        const errData = await putRes.json().catch(() => ({}));
+        throw new Error(errData.message || `Publish failed (${putRes.status})`);
+      }
+
+      playCelebrateSound();
+      adminStatus.textContent = "Published globally! GitHub Pages will update in ~30s.";
+    } catch (err) {
+      playErrorSound();
+      adminStatus.textContent = `Publish failed: ${err.message}`;
+    } finally {
+      publishGithubBtn.disabled = false;
+    }
   });
 
   copyShareLinkBtn.addEventListener("click", async () => {

@@ -1,0 +1,32 @@
+{
+  "updatedAt": 1,
+  "guestPasscode": "test",
+  "gateEyebrow": "ARCHIVE // 2026",
+  "gateTitle": "Private Session",
+  "gateSubtitle": "Enter your passcode to continue.",
+  "gatePlaceholder": "Passcode",
+  "gateButtonText": "Enter",
+  "recipientName": "Birthday VIP",
+  "senderName": "Your Bestie",
+  "durationLabel": "3 Months",
+  "vaultNote": "A year of uninterrupted sound, waiting for you.",
+  "spotifyCode": "Message me once confirmed and I'll activate Spotify Premium.",
+  "tracks": [
+    {
+      "title": "Press Play on 2026",
+      "note": "Welcome to your private listening session. No noise, no ads — just pure sound for the year ahead."
+    },
+    {
+      "title": "Main Character Energy",
+      "note": "Another year of late-night drives, quiet moments, and the playlists that carried every memory."
+    },
+    {
+      "title": "Midnight Frequencies",
+      "note": "Music hits different when there are zero interruptions. Offline trips, lossless clarity, all yours."
+    },
+    {
+      "title": "Your Gift Awaits",
+      "note": "Ad-free music, unlimited skips, and offline listening — ready whenever you are. Happy Birthday."
+    }
+  ]
+}

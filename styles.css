@@ -362,6 +362,23 @@ textarea:focus-visible {
   gap: 12px;
 }
 
+.drawer-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drawer-subhead {
+  color: var(--sand);
+}
+
+.drawer-full {
+  width: 100%;
+}
+
 .field {
   display: flex;
   flex-direction: column;

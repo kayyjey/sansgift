@@ -44,6 +44,12 @@
           <button type="button" id="copy-share-link-btn" class="btn-ghost-xs btn-accent-xs">
             Copy Link
           </button>
+          <button type="button" id="download-config-btn" class="btn-ghost-xs">
+            Export JSON
+          </button>
+          <button type="button" id="publish-github-btn" class="btn-ghost-xs btn-accent-xs">
+            Publish Global
+          </button>
           <button type="button" id="admin-lock-btn" class="btn-ghost-xs">
             Lock
           </button>
@@ -70,6 +76,25 @@
             <input id="cfg-duration" type="text" placeholder="3 Months" />
           </label>
         </div>
+
+        <div class="drawer-section">
+          <p class="eyebrow drawer-subhead">GLOBAL PUBLISH TO GITHUB (SAVED ONLY ON THIS DEVICE)</p>
+          <div class="drawer-grid">
+            <label class="field">
+              <span>GitHub Repo (owner/repo)</span>
+              <input id="gh-repo" type="text" placeholder="username/birthday-session" autocapitalize="none" autocorrect="off" />
+            </label>
+            <label class="field">
+              <span>Branch</span>
+              <input id="gh-branch" type="text" placeholder="main" autocapitalize="none" autocorrect="off" />
+            </label>
+          </div>
+          <label class="field drawer-full">
+            <span>GitHub Fine-Grained Token (Contents: Read &amp; Write)</span>
+            <input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" />
+          </label>
+        </div>
+
         <div class="drawer-footer">
           <span id="drawer-error" class="drawer-error"></span>
           <button type="button" id="reset-defaults-btn" class="text-btn">
